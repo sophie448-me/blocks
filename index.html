@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>쌓기나무 스튜디오</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f7f6f2;--card:#fff;--ink:#222;--mute:#666;--line:#d8d5cc;--acc:#2f7d5b;--acc2:#e8f3ed;--cube:#e9b44c;--bad:#c0392b}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1b1c1a;--card:#262826;--ink:#eee;--mute:#aaa;--line:#444;--acc:#5cc29a;--acc2:#24342c;--cube:#d9a441;--bad:#ff7b6b}}
+html{color-scheme:light dark;scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;padding:10px;max-width:760px;margin-inline:auto}
+h1{font-size:18px;margin:0 0 8px}
+.bar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+button{font:inherit;font-size:13px;padding:6px 10px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;cursor:pointer;touch-action:manipulation}
+button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;min-width:0}
+.card h2{font-size:12px;margin:0 0 6px;color:var(--mute);font-weight:600}
+.span{grid-column:1/-1}
+#top{display:grid;grid-template-columns:repeat(var(--n,4),1fr);gap:3px;max-width:230px;margin-inline:auto}
+#top button{aspect-ratio:1;padding:0;font-size:20px;font-weight:700;background:var(--acc2);border-color:var(--acc)}
+.lab{text-align:center;font-size:11px;color:var(--mute);margin-top:4px}
+.view{display:grid;grid-template-columns:repeat(var(--n,4),1fr);gap:2px;max-width:120px;margin-inline:auto}
+.view i{aspect-ratio:1;border:1px solid var(--line);border-radius:2px;display:block}
+.view i.f{background:var(--cube);border-color:#a8791f}
+canvas{width:100%;max-width:300px;display:block;margin:auto;touch-action:none;cursor:grab}
+.msg{padding:8px;border-radius:8px;background:var(--acc2);font-size:13px;flex:1;min-width:150px}.msg.bad{color:var(--bad)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:center}
+.rot{display:flex;gap:4px;justify-content:center;margin-top:4px}
+</style></head><body>
+<h1>쌓기나무 스튜디오</h1>
+<div class="bar">
+<button id="m1" class="on">쌓기 모드</button><button id="m2">추리 모드</button>
+<button id="s3">3×3</button><button id="s4" class="on">4×4</button><button id="pm" class="on">＋ 쌓기</button><button id="clr">모두 지우기</button><button id="new" style="display:none">새 문제</button>
+</div>
+<div class="g">
+<div class="card span" id="pz" style="display:none">
+<div class="row">
+<div><h2 style="text-align:center">문제 · 앞에서</h2><div class="view" id="tf"></div></div>
+<div><h2 style="text-align:center">문제 · 오른쪽에서</h2><div class="view" id="tr"></div></div>
+<div style="flex:1;min-width:170px;display:flex;flex-direction:column;gap:6px">
+<div class="msg" id="msg"></div>
+<div class="row"><button id="chk" class="on">정답 확인</button><button id="rg">개수 범위</button><button id="ans">정답 보기</button></div></div>
+</div></div>
+<div class="card"><h2>쌓기판 (위에서 본 모양)</h2><div id="top"></div><div class="lab">↓ 앞 · 클릭=쌓기 · 우클릭/길게=빼기</div></div>
+<div class="card"><h2>입체 보기 (드래그로 회전)</h2><canvas id="cv" width="300" height="240"></canvas>
+<div class="rot"><button id="rl">⟲ 90°</button><button id="rr">⟳ 90°</button><button id="r0">처음 시점</button></div><div class="lab" id="cnt"></div></div>
+<div class="card"><h2>내가 쌓은 모양 · 앞에서</h2><div class="view" id="vf"></div></div>
+<div class="card"><h2>내가 쌓은 모양 · 오른쪽에서</h2><div class="view" id="vr"></div></div>
+</div>
+<script>
+let N=4,M=4;let h=[...Array(N)].map(()=>Array(N).fill(0)),add=true,mode=1,tf=[],tr=[],ans=null,th=0,goal=0;
+const $=id=>document.getElementById(id);
+const front=a=>[...Array(N)].map((_,c)=>Math.max(...a.map(r=>r[c])));
+const right=a=>[...Array(N)].map((_,i)=>Math.max(...a[N-1-i]));
+function drawView(el,v){el.innerHTML='';for(let k=M;k>=1;k--)for(let c=0;c<N;c++){const d=document.createElement('i');if(v[c]>=k)d.className='f';el.appendChild(d)}}
+function iso(){const x=$('cv').getContext('2d'),w=22,cx=150,cy=185,co=Math.cos(th),si=Math.sin(th);
+x.clearRect(0,0,300,240);
+const P=(a,b,z)=>{const rx=a*co-b*si,ry=a*si+b*co;return[cx+(rx-ry)*w,cy+(rx+ry)*w/2-z*w]};
+const poly=(p,f)=>{x.beginPath();p.forEach((q,i)=>i?x.lineTo(q[0],q[1]):x.moveTo(q[0],q[1]));x.closePath();x.fillStyle=f;x.fill();x.strokeStyle='rgba(0,0,0,.5)';x.lineWidth=1;x.stroke()};
+x.save();x.globalAlpha=.35;poly([P(-N/2,-N/2,0),P(N/2,-N/2,0),P(N/2,N/2,0),P(-N/2,N/2,0)],'#999');x.restore();
+const L=[];for(let r=0;r<N;r++)for(let c=0;c<N;c++)for(let z=0;z<h[r][c];z++){const a=c-(N-1)/2,b=r-(N-1)/2;L.push({a,b,z,d:(a*co-b*si)+(a*si+b*co)})}
+L.sort((p,q)=>p.d-q.d||p.z-q.z);
+for(const{a,b,z}of L){const x0=a-.5,x1=a+.5,y0=b-.5,y1=b+.5;
+const S=[[1,0,[[x1,y0],[x1,y1]]],[-1,0,[[x0,y1],[x0,y0]]],[0,1,[[x1,y1],[x0,y1]]],[0,-1,[[x0,y0],[x1,y0]]]];
+for(const[nx,ny,e]of S){const px=nx*co-ny*si,py=nx*si+ny*co;if(px+py<=0)continue;
+poly([P(e[0][0],e[0][1],z),P(e[1][0],e[1][1],z),P(e[1][0],e[1][1],z+1),P(e[0][0],e[0][1],z+1)],`hsl(40 72% ${54+10*(px-py)}%)`)}
+poly([P(x0,y0,z+1),P(x1,y0,z+1),P(x1,y1,z+1),P(x0,y1,z+1)],'hsl(42 85% 74%)')}}
+function render(){const t=$('top');t.innerHTML='';
+for(let r=0;r<N;r++)for(let c=0;c<N;c++){const b=document.createElement('button');b.textContent=h[r][c]||'';
+const ch=d=>{h[r][c]=Math.max(0,Math.min(M,h[r][c]+d));render()};
+b.onclick=()=>{if(!b.lp)ch(add?1:-1);b.lp=0};b.oncontextmenu=e=>{e.preventDefault();ch(-1)};
+let tm;b.ontouchstart=()=>{tm=setTimeout(()=>{b.lp=1;ch(-1)},500)};b.ontouchend=()=>clearTimeout(tm);b.ontouchmove=()=>clearTimeout(tm);
+t.appendChild(b)}
+drawView($('vf'),front(h));drawView($('vr'),right(h));iso();
+$('cnt').textContent='쌓기나무 '+h.flat().reduce((a,b)=>a+b,0)+'개'}
+function range(f,r){let mx=0,mn=0;for(let i=0;i<N;i++)for(let j=0;j<N;j++)mx+=Math.min(f[j],r[i]);
+for(let k=1;k<=M;k++)mn+=Math.max(f.filter(v=>v>=k).length,r.filter(v=>v>=k).length);return[mn,mx]}
+function say(t,bad){$('msg').className='msg'+(bad?' bad':'');$('msg').textContent=t}
+function newQ(){let a;do{a=[...Array(N)].map(()=>[...Array(N)].map(()=>Math.random()<.55?1+Math.floor(Math.random()*3):0))}while(a.flat().reduce((p,q)=>p+q,0)<6);
+ans=a;tf=front(a);tr=right(a);drawView($('tf'),tf);drawView($('tr'),tr);say('두 모양이 나오게 쌓아 보세요. 정답은 여러 가지일 수 있어요!')}
+function clear(){h=h.map(r=>r.map(()=>0))}
+function setMode(m){mode=m;$('m1').className=m==1?'on':'';$('m2').className=m==2?'on':'';$('pz').style.display=m==2?'':'none';$('new').style.display=m==2?'':'none';clear();if(m==2)newQ();render()}
+$('m1').onclick=()=>setMode(1);$('m2').onclick=()=>setMode(2);$('new').onclick=()=>{newQ();clear();render()};
+$('pm').onclick=()=>{add=!add;$('pm').textContent=add?'＋ 쌓기':'－ 빼기';$('pm').className=add?'on':''};
+$('clr').onclick=()=>{clear();render()};
+function setN(n){N=n;M=n;h=[...Array(N)].map(()=>Array(N).fill(0));document.documentElement.style.setProperty('--n',N);$('s3').className=n==3?'on':'';$('s4').className=n==4?'on':'';if(mode==2)newQ();render()}
+$('s3').onclick=()=>setN(3);$('s4').onclick=()=>setN(4);
+$('chk').onclick=()=>{const f=front(h),r=right(h);const bf=f.map((v,i)=>v!=tf[i]?i+1:0).filter(Boolean),br=r.map((v,i)=>v!=tr[i]?i+1:0).filter(Boolean);
+const n=h.flat().reduce((a,b)=>a+b,0);if(!bf.length&&!br.length)say('정답입니다! 앞과 오른쪽에서 본 모양이 모두 문제와 같아요. 사용한 쌓기나무: '+n+'개. '+((ans&&JSON.stringify(h)!=JSON.stringify(ans))?'출제된 모양과는 다르지만 조건을 만족하므로 정답이에요. ':'')+'다른 방법도 찾아볼까요?');
+else say('아직 달라요. '+(bf.length?'앞에서 본 모양 '+bf.join(', ')+'번째 줄 ':'')+(br.length?'오른쪽에서 본 모양 '+br.join(', ')+'번째 줄 ':'')+'을(를) 확인해 보세요. (지금 사용한 쌓기나무: '+n+'개)',1)};
+$('ans').onclick=()=>{if(!ans)return;h=ans.map(r=>[...r]);render();say('정답 중 하나를 쌓기판에 보여 드렸어요. 쌓기나무 '+h.flat().reduce((a,b)=>a+b,0)+'개입니다. 정답은 여러 가지일 수 있으니 다른 방법도 찾아보세요!')};
+$('rg').onclick=()=>{const[a,b]=range(tf,tr);say('이 두 모양을 만들 수 있는 쌓기나무는 최소 '+a+'개, 최대 '+b+'개입니다.')};
+function spin(){const d=goal-th;if(Math.abs(d)<.01){th=goal;iso();return}th+=d*.25;iso();requestAnimationFrame(spin)}
+$('rl').onclick=()=>{goal=th-Math.PI/2;spin()};$('rr').onclick=()=>{goal=th+Math.PI/2;spin()};$('r0').onclick=()=>{goal=0;th=th%(2*Math.PI);spin()};
+const cv=$('cv');let dx=null;
+cv.onpointerdown=e=>{dx=e.clientX;cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{if(dx===null)return;th+=(e.clientX-dx)*.01;goal=th;dx=e.clientX;iso()};
+cv.onpointerup=cv.onpointercancel=()=>{dx=null};
+render();
+</script></body></html>
